@@ -1,0 +1,29 @@
+// Copyright 2026 The qpack-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Shared wire primitives for QPACK field sections.
+#![targets("x86_64-linux")]
+#![total]
+
+mod integer;
+mod tables;
+
+pub use integer::decode_integer;
+use tables::STATIC_TABLE;
+
+#[derive(Clone, Copy, Debug)]
+pub enum DecoderError {
+    TooManyOctets,
+    NotEnoughOctets,
+}
+
+/// RFC 9204 Appendix A.
+pub fn lookup(index: usize) -> Option<(&'static [u8], &'static [u8])>
+    ensures found { (it : _) → result ≡ Some it → specs.entry index ≡ Some (it.0.now, it.1.now) }
+    ensures missing { result ≡ None → specs.entry index ≡ None }
+{
+    if index < 99 {
+        return Some(STATIC_TABLE[index]);
+    }
+    None
+}

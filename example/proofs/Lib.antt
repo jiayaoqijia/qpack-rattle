@@ -1,0 +1,13 @@
+-- Copyright 2026 The qpack-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.qpack.specs use table_size
+from Rattle.example.crate.needs use main-round_trip-requires-goal
+
+pub main-round_trip-requires {𝓁} : main-round_trip-requires-goal {𝓁}
+unfolding table_size
+main-round_trip-requires known = grind

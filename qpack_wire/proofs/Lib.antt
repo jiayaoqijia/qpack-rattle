@@ -1,0 +1,187 @@
+-- Copyright 2026 The qpack-rattle Authors
+-- Copyright 2026 The hpack-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The answers to the goals that the default tactic leaves.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use with_elements
+use Rattle.qpack_wire.crate.contracts as ct
+from Rattle.qpack_wire.crate.needs use lookup-returns-then-index-lt99-clause-found-goal, lookup-returns-clause-missing-goal
+pub mod Integers
+pub mod Indexing
+use Rattle.qpack_wire.crate.proofs.Indexing as ix
+from Rattle.qpack_wire.crate.proofs.Integers use
+    carry, in_prefix, integer-nil, last_octet, low_bits, nested, no_more, nothing_left, other_octet, past_prefix, power_next
+from Rattle.hpack.specs.Internal use with_low
+from Rattle.hpack.specs use continued, plain
+from Rattle.qpack_wire.specs use integer
+from Rattle.qpack_wire.specs.Tables use static_table
+from RattleOwnership.References use RefValue
+from Rattle.qpack_wire.crate.needs use
+    integer-decode_integer-returns-then-is_empty-clause-refuses-goal,
+    integer-decode_integer-returns-then-prefix-full-clause-reads-goal,
+    integer-decode_integer-returns-then-octet-lt128-clause-reads-goal,
+    integer-decode_integer-returns-then-i-eq10-clause-refuses-goal,
+    integer-decode_integer-octets-preserved-goal,
+    integer-decode_integer-returns-clause-refuses-goal
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use Rattle.qpack_wire.types
+from RattleLanguage.Target use address_space
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
+use native.Bits
+use native.List
+use native.Nat
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (with_elements)
+
+-- ---- integer
+
+-- 2 ^ bits - 1, in the code's words
+full_is_ : (bits full space : ℕ) → space ≡ 2 ^ 64 → bits ≤ 8 → full ≡ (1 * 2 ^ bits) % space - 1 → full ≡ 2 ^ bits - 1
+full_is_ bits full space wide small is =
+    let bound : 2 ^ bits ≤ 2 ^ 8 = native.Nat.pow-le-pow_right omega small in
+    is ∙ rw wide (omega bound)
+
+pub integer-decode_integer-returns-then-is_empty-clause-refuses {𝓁} :
+    integer-decode_integer-returns-then-is_empty-clause-refuses-goal {𝓁}
+integer-decode_integer-returns-then-is_empty-clause-refuses known _ _ =
+    integer-nil known.args.prefix_size known.args.buf.now
+      (grind only (known.if-is_empty.is, known.is_empty.ensures.value))
+
+pub integer-decode_integer-returns-then-prefix-full-clause-reads {𝓁} :
+    integer-decode_integer-returns-then-prefix-full-clause-reads-goal {𝓁}
+integer-decode_integer-returns-then-prefix-full-clause-reads known it is =
+    let bits = known.args.prefix_size in
+    let full = full_is_ bits known.full.result _ known.wide_words.address_space known.requires.1 known.full.is in
+    let prefix = known.prefix.is ∙ low_bits bits known.element-buf.value known.full.result full in
+    let same : it ≡ (known.prefix.result, 1) = grind only is in
+    rw (same, prefix)
+      (in_prefix bits known.element-buf.value known.args.buf.now known.element-buf.is
+          (subst (λ p. p < 2 ^ bits - 1) prefix (subst (λ f. known.prefix.result < f) full known.if-prefix-full.is)),
+        omega, at_bound known.args.buf.now 0 known.element-buf.is)
+
+-- What has been read, in the words of the definition
+so_far : (bits first full i value scale : ℕ) (buf : List ℕ)
+    → full ≡ 2 ^ bits - 1 → get_elem? buf 0 ≡ Some first → full ≤ bit_and first full
+    → continued 9 (drop 1 buf) ≡ with_low value scale (continued (10 - i) (drop i buf))
+    → integer bits buf ≡ with_low full 1 (with_low value scale (continued (10 - i) (drop i buf)))
+so_far bits first full i value scale buf full_is first_is large read =
+    let past : 2 ^ bits - 1 ≤ first % 2 ^ bits =
+      subst (λ f. f ≤ first % 2 ^ bits) full_is (subst (λ p. full ≤ p) (low_bits bits first full full_is) large) in
+    past_prefix bits first buf first_is past ∙ rw (sym full_is, read) refl
+
+one_more : (i octet value scale : ℕ) (buf : List ℕ)
+    → i ≤ 9 → get_elem? buf i ≡ Some octet → 128 ≤ octet
+    → with_low value scale (continued (10 - i) (drop i buf))
+      ≡ with_low (value + octet % 128 * scale) (scale * 128) (continued (10 - (i + 1)) (drop (i + 1) buf))
+one_more i octet value scale buf small is large =
+    let left : 10 - i ≡ suc (10 - (i + 1)) = omega small in
+    rw (left, drop_next buf i is, other_octet (10 - (i + 1)) octet (drop (i + 1) buf) large)
+      (nested value scale (octet % 128) (continued (10 - (i + 1)) (drop (i + 1) buf)))
+
+pub integer-decode_integer-octets-preserved {𝓁} : integer-decode_integer-octets-preserved-goal {𝓁}
+integer-decode_integer-octets-preserved known =
+    let inv = known.octets.invariant in
+    let octet : known.octet.result ≡ known.element-buf-2.value = known.octet.is in
+    let more = one_more known.octets.i known.element-buf-2.value known.octets.value known.octets.scale
+      known.args.buf.now inv.1 known.element-buf-2.is (subst (λ o. 128 ≤ o) octet known.if-octet-lt128.is) in
+    rw (known.i.is, known.value.is, known.scale.is, octet)
+      (omega, omega (inv.1, known.i.is, known.if-i-eq10.is),
+        omega (at_bound known.args.buf.now known.octets.i known.element-buf-2.is),
+        rw (sym (power_next known.octets.i inv.0), inv.3) refl,
+        carry known.octets.value known.octets.scale known.element-buf-2.value inv.4,
+        inv.5 ∙ more)
+
+-- What was read before the loop, for each way that it ends
+begun : (bits first full space i value scale prefix : ℕ) (buf : List ℕ)
+    → space ≡ 2 ^ 64 → bits ≤ 8 → full ≡ (1 * 2 ^ bits) % space - 1 → get_elem? buf 0 ≡ Some first
+    → prefix ≡ bit_and first full → full ≤ prefix
+    → continued 9 (drop 1 buf) ≡ with_low value scale (continued (10 - i) (drop i buf))
+    → integer bits buf ≡ with_low full 1 (with_low value scale (continued (10 - i) (drop i buf)))
+begun bits first full space i value scale prefix buf wide small full_is first_is prefix_is large read =
+    so_far bits first full i value scale buf full_is' first_is (subst (λ p. full ≤ p) prefix_is large) read
+  where
+    full_is' : full ≡ 2 ^ bits - 1
+    full_is' = full_is_ bits full space wide small full_is
+
+last_sum : (full low scale octet value : ℕ) → octet < 128 → value ≡ low + octet % 128 * scale
+    → full + 1 * (low + scale * octet) ≡ full + value
+last_sum full low scale octet value small is =
+    let same : octet % 128 ≡ octet = omega small in
+    rw (is, same) omega
+
+pub integer-decode_integer-returns-then-octet-lt128-clause-reads {𝓁} :
+    integer-decode_integer-returns-then-octet-lt128-clause-reads-goal {𝓁}
+integer-decode_integer-returns-then-octet-lt128-clause-reads known it is =
+    let inv = known.octets.invariant in
+    let buf = known.args.buf.now in
+    let i = known.octets.i in
+    let octet = known.element-buf-2.value in
+    let small : octet < 128 = subst (λ o. o < 128) known.octet.is known.if-octet-lt128.is in
+    let start = begun known.args.prefix_size known.element-buf.value known.full.result _ i known.octets.value
+      known.octets.scale known.prefix.result buf known.wide_words.address_space known.requires.1 known.full.is
+      known.element-buf.is known.prefix.is known.if-prefix-full.is inv.5 in
+    let left : 10 - i ≡ suc (9 - i) = omega inv.1 in
+    let rest : continued (10 - i) (drop i buf) ≡ Some (octet, drop (i + 1) buf) =
+      rw (left, drop_next buf i known.element-buf-2.is) (last_octet (9 - i) octet (drop (i + 1) buf) small) in
+    let same : it ≡ (known.full.result + known.value.result, known.i.result) = grind only is in
+    let sum : known.full.result + 1 * (known.octets.value + known.octets.scale * octet)
+        ≡ known.full.result + known.value.result =
+      last_sum known.full.result known.octets.value known.octets.scale octet known.value.result small
+        (known.value.is ∙ rw known.octet.is refl) in
+    rw (same, known.i.is)
+      (start ∙ rw rest (ap (λ n. Some (n, drop (i + 1) buf)) sum), omega,
+        omega (at_bound buf i known.element-buf-2.is))
+
+pub integer-decode_integer-returns-then-i-eq10-clause-refuses {𝓁} :
+    integer-decode_integer-returns-then-i-eq10-clause-refuses-goal {𝓁}
+integer-decode_integer-returns-then-i-eq10-clause-refuses known _ _ =
+    let inv = known.octets.invariant in
+    let buf = known.args.buf.now in
+    let i = known.octets.i in
+    let more = one_more i known.element-buf-2.value known.octets.value known.octets.scale buf inv.1
+      known.element-buf-2.is (subst (λ o. 128 ≤ o) known.octet.is known.if-octet-lt128.is) in
+    let start = begun known.args.prefix_size known.element-buf.value known.full.result _ i known.octets.value
+      known.octets.scale known.prefix.result buf known.wide_words.address_space known.requires.1 known.full.is
+      known.element-buf.is known.prefix.is known.if-prefix-full.is inv.5 in
+    let none : 10 - (i + 1) ≡ 0 = omega (known.if-i-eq10.is, known.i.is) in
+    let ended : with_low (known.octets.value + known.element-buf-2.value % 128 * known.octets.scale)
+          (known.octets.scale * 128) (continued (10 - (i + 1)) (drop (i + 1) buf)) ≡ None =
+      rw (none, no_more (drop (i + 1) buf)) refl in
+    start ∙ ap (with_low known.full.result 1) (more ∙ ended)
+
+pub integer-decode_integer-returns-clause-refuses {𝓁} : integer-decode_integer-returns-clause-refuses-goal {𝓁}
+integer-decode_integer-returns-clause-refuses known _ _ =
+    let inv = known.octets.invariant in
+    let buf = known.args.buf.now in
+    let i = known.octets.i in
+    let start = begun known.args.prefix_size known.element-buf.value known.full.result _ i known.octets.value
+      known.octets.scale known.prefix.result buf known.wide_words.address_space known.requires.1 known.full.is
+      known.element-buf.is known.prefix.is known.if-prefix-full.is inv.5 in
+    let empty : length (drop i buf) ≡ 0 =
+      native.List.length-drop i buf ∙ omega (known.octets-test.is, known.len.ensures.value) in
+    start ∙ rw (nothing_left (10 - i) (drop i buf) empty) refl
+
+pub lookup-returns-then-index-lt99-clause-found {𝓁} : lookup-returns-then-index-lt99-clause-found-goal {𝓁}
+lookup-returns-then-index-lt99-clause-found known it is =
+    let same : it ≡ known.element-value.value = grind only is in
+    rw same (subst (λ table. get_elem? table known.args.index ≡ Some (known.element-value.value.0.now, known.element-value.value.1.now))
+      (ix.same_table {𝓁}) (ix.plain_at {𝓁} (ct.tables-STATIC_TABLE-value {𝓁}) known.args.index known.element-value.value known.element-value.is))
+
+pub lookup-returns-clause-missing {𝓁} : lookup-returns-clause-missing-goal {𝓁}
+lookup-returns-clause-missing known _ =
+    get_elem?-eq-none static_table (omega (ix.static_length {𝓁}, known.if-index-lt99.is))

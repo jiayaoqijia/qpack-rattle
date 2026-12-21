@@ -1,0 +1,136 @@
+-- Copyright 2026 The qpack-rattle Authors
+-- Copyright 2026 The hpack-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The answers to the goals that the default tactic leaves.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from std.Path use ap, subst, sym, ◌∙◌
+use native.Nat
+use native.List
+use native.Bool
+pub mod Sections
+pub mod Coding
+from Rattle.qpack.crate.proofs.Sections use step, empty
+from Rattle.qpack.crate.needs use
+    decode_stateless-returns-in_err-name-clause-bad-goal, decode_stateless-returns-in_err-used-clause-bad-goal,
+    decode_stateless-lines-preserved-goal, decode_stateless-returns-clause-read-goal
+
+from Rattle.qpack.crate.proofs.Sections use start, more, finish
+use Rattle.qpack.crate.proofs.Coding as coding
+from Rattle.qpack.specs use integer_code, plain, Header
+from Rattle.qpack.crate.needs use
+    write_name-returns-goal,
+    write_name-returns-then-len-len-goal,
+    write_value-returns-goal,
+    write_value-returns-then-len-len-goal,
+    write_field-returns-else-find-goal,
+    write_field-returns-then-find-goal,
+    encode_stateless-headers-init-goal,
+    encode_stateless-headers-preserved-goal,
+    encode_stateless-returns-goal
+
+pub ruleset default_tactic = (with_elements, append-nil, append_assoc)
+
+pub decode_stateless-returns-in_err-name-clause-bad {𝓁} : decode_stateless-returns-in_err-name-clause-bad-goal {𝓁}
+decode_stateless-returns-in_err-name-clause-bad known =
+    let inv = known.lines.invariant.1 in
+    let next = step inv.0 known.args.max_size known.lines.rest.now known.lines.fields known.lines.used
+      (grind only (known.lines-test.is, known.is_empty.ensures.value)) inv.1 in
+    grind (next)
+
+pub decode_stateless-returns-in_err-used-clause-bad {𝓁} : decode_stateless-returns-in_err-used-clause-bad-goal {𝓁}
+decode_stateless-returns-in_err-used-clause-bad known =
+    let inv = known.lines.invariant.1 in
+    let next = step inv.0 known.args.max_size known.lines.rest.now known.lines.fields known.lines.used
+      (grind only (known.lines-test.is, known.is_empty.ensures.value)) inv.1 in
+    grind (next)
+
+pub decode_stateless-lines-preserved {𝓁} : decode_stateless-lines-preserved-goal {𝓁}
+decode_stateless-lines-preserved known =
+    let inv = known.lines.invariant.1 in
+    let next = step inv.0 known.args.max_size known.lines.rest.now known.lines.fields known.lines.used
+      (grind only (known.lines-test.is, known.is_empty.ensures.value)) inv.1 in
+    (grind, (inv.0 - 1, grind, grind (next)))
+
+pub decode_stateless-returns-clause-read {𝓁} : decode_stateless-returns-clause-read-goal {𝓁}
+decode_stateless-returns-clause-read known =
+    let inv = known.lines.invariant.1 in
+    let end = empty inv.0 known.args.max_size known.lines.rest.now known.lines.fields known.lines.used
+      (grind only (known.lines-test.is, known.is_empty.ensures.value)) in
+    grind (end)
+
+pub write_name-returns {𝓁} : write_name-returns-goal {𝓁}
+write_name-returns known =
+    (integer_code 3 32 (length known.args.name.now) ++ known.args.name.now,
+      grind (with_elements, append_assoc, known.encode_integer_into-else-len-len.ensures.value omega omega),
+      coding.raw_name known.args.name.now grind)
+
+pub write_name-returns-then-len-len {𝓁} : write_name-returns-then-len-len-goal {𝓁}
+write_name-returns-then-len-len known =
+    (integer_code 3 40 (length known.encode-coded.result) ++ known.encode-coded.result,
+      grind (with_elements, append_assoc, known.encode_integer_into.ensures.value omega omega),
+      coding.coded_name known.encode-coded.result known.args.name.now grind known.encode-coded.ensures.reads_back)
+
+pub write_value-returns {𝓁} : write_value-returns-goal {𝓁}
+write_value-returns known =
+    (integer_code 7 0 (length known.args.value.now) ++ known.args.value.now,
+      grind (with_elements, append_assoc, known.encode_integer_into-else-len-len.ensures.value omega omega),
+      coding.raw_value known.args.value.now grind)
+
+pub write_value-returns-then-len-len {𝓁} : write_value-returns-then-len-len-goal {𝓁}
+write_value-returns-then-len-len known =
+    (integer_code 7 128 (length known.encode-coded.result) ++ known.encode-coded.result,
+      grind (with_elements, append_assoc, known.encode_integer_into.ensures.value omega omega),
+      coding.coded_value known.encode-coded.result known.args.value.now grind known.encode-coded.ensures.reads_back)
+
+pub write_field-returns-else-find {𝓁} : write_field-returns-else-find-goal {𝓁}
+write_field-returns-else-find known =
+    let i = known.in-Some.field-0.0 in
+    let found = known.find.ensures.value i known.in-Some.field-0.1 known.in-Some.is in
+    let vc = known.write_value.ensures.value in
+    (integer_code 4 80 i ++ vc.0, grind (with_elements, append_assoc, known.encode_integer_into-else-find.ensures.value omega omega),
+      rw (sym found.2) (coding.named i found.0 known.args.value.now vc.0 found.4 found.1 vc.2))
+
+pub write_field-returns-then-find {𝓁} : write_field-returns-then-find-goal {𝓁}
+write_field-returns-then-find known =
+    let i = known.in-Some.field-0.0 in
+    let found = known.find.ensures.value i known.in-Some.field-0.1 known.in-Some.is in
+    (integer_code 6 192 i, known.encode_integer_into.ensures.value omega omega,
+      coding.indexed i (known.args.name.now, known.args.value.now) found.4
+        (grind only (found.1, found.2, found.3 known.if-find.is)))
+
+pub encode_stateless-headers-init {𝓁} : encode_stateless-headers-init-goal {𝓁}
+encode_stateless-headers-init known = ([], [], grind, grind, start)
+
+pub encode_stateless-headers-preserved {𝓁} : encode_stateless-headers-preserved-goal {𝓁}
+encode_stateless-headers-preserved known =
+    let inv = known.headers.invariant in
+    let one = known.write_field.ensures.value in
+    let h = known.in-Some.field-0.now in
+    let field : Header = (h.0.now, h.1.now) in
+    let taken : known.headers.headers-iterator ≡ h ∷ known.borrow-next.new =
+      grind only (known.next.ensures.value, known.in-Some.is) in
+    (inv.0 ++ one.0, inv.1 ++ [ field ], grind (append_assoc),
+      grind only (inv.3, taken, append_assoc inv.1 [ field ] (plain known.borrow-next.new)),
+      more inv.0 one.0 inv.1 field inv.4 one.2)
+
+pub encode_stateless-returns {𝓁} : encode_stateless-returns-goal {𝓁}
+encode_stateless-returns known limit fits =
+    let inv = known.headers.invariant in
+    let over : known.headers.headers-iterator ≡ [] = grind only (known.next.ensures.value, known.in-None.is) in
+    let all : plain known.args.headers.now ≡ inv.1 = grind only (inv.3, over, append-nil inv.1) in
+    rw (inv.2, all) (finish inv.0 inv.1 limit inv.4 (rw (sym all) fits))

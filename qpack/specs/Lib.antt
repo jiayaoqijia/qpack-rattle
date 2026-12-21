@@ -1,0 +1,98 @@
+-- Copyright 2026 The qpack-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- RFC 9204 with zero dynamic table capacity.
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, take, true, ℕ, ⊤,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌||◌
+from native.List use get_or
+unfoldable pub from Rattle.hpack.specs use Header, huffman, entry_size, table_size, plain, integer_code
+unfoldable pub from Rattle.qpack_wire.specs use integer, entry
+
+abbrev pub Bytes : Type 0
+Bytes = List ℕ
+
+abbrev pub tag : Bytes → ℕ
+tag xs = get_or xs 0 0
+
+-- 4.1.2. The Huffman flag sits immediately above the length prefix.
+abbrev pub string : ℕ → Bytes → Option (Bytes × Bytes)
+string bits xs = elim (integer bits xs) [
+    None ↦ None
+  | Some it ↦
+    let raw = take it.0 it.1 in
+    cond (leb it.0 (length it.1))
+      (elim (cond (eqb (tag xs / 2 ^ bits % 2) 1) (huffman raw) (Some raw)) [
+        None ↦ None | Some text ↦ Some (text, drop it.0 it.1) ])
+      None
+  ]
+
+-- 4.5.1. With MaxEntries = 0, Required Insert Count is zero. Delta Base
+-- can still be positive. A negative Base would refer before insertion 0.
+abbrev pub prefix : Bytes → Option Bytes
+prefix xs = cond (eqb (tag xs) 0 && ltb (tag (drop 1 xs)) 128 && leb 1 (length xs))
+    (elim (integer 7 (drop 1 xs)) [ None ↦ None | Some it ↦ Some it.1 ]) None
+
+-- 4.5.2 and 4.5.4. Use a static field or just its name.
+abbrev pub reference : ℕ → Bytes → Option (Header × Bytes)
+reference bits xs = elim (integer bits xs) [
+    None ↦ None | Some it ↦ elim (entry it.0) [
+      None ↦ None | Some field ↦ Some (field, it.1) ]
+  ]
+
+abbrev pub literal : Option (Bytes × Bytes) → Option (Header × Bytes)
+literal None = None
+literal (Some named) = elim (string 7 named.1) [
+    None ↦ None | Some value ↦ Some ((named.0, value.0), value.1)
+  ]
+
+abbrev pub named : Bytes → Option (Bytes × Bytes)
+named xs = elim (reference 4 xs) [
+    None ↦ None | Some it ↦ Some (it.0.0, it.1)
+  ]
+
+-- 4.5.2–6. N does not affect the name and value. All dynamic references
+-- are errors, including both post-base forms.
+abbrev pub line : Bytes → Option (Header × Bytes)
+line xs =
+    let b = tag xs in
+    cond (leb 192 b) (reference 6 xs)
+    (cond (leb 64 b && ltb b 128 && eqb (b / 16 % 2) 1) (literal (named xs))
+    (cond (leb 32 b && ltb b 64) (literal (string 3 xs)) None))
+
+-- Consume at most one field per byte, charging 32 octets plus both
+-- decoded lengths per field (RFC 9114 section 4.2.2).
+unfoldable pub fields : (fuel limit : ℕ) → Bytes → List Header → ℕ → Option (List Header × ℕ)
+fields _ _ [] acc used = Some (acc, used)
+fields zero _ (_ ∷ _) _ _ = None
+fields (suc fuel) limit (b ∷ rest) acc used = elim (line (b ∷ rest)) [
+    None ↦ None
+  | Some it ↦
+    let next = used + entry_size it.0 in
+    cond (leb next limit) (fields fuel limit it.1 (acc ++ [ it.0 ]) next) None
+  ]
+
+abbrev pub decode : ℕ → Bytes → Option (List Header × ℕ)
+decode limit xs = elim (prefix xs) [
+    None ↦ None | Some rest ↦ fields (length rest) limit rest [] 0
+  ]
+
+-- A single field with its delimiter implicit in the wire format.
+abbrev pub Writes : Bytes → Header → Type 0
+Writes xs h = (0 < length xs) × ((rest : Bytes) → line (xs ++ rest) ≡ Some (h, rest))
+
+-- The bytes for an arbitrary prefix of a field list. Decoding can
+-- resume immediately on the next field with the right budget.
+abbrev pub Sent : Bytes → List Header → Type 0
+Sent xs hs = (fuel limit : ℕ) (rest : Bytes) (acc : List Header) (used : ℕ)
+    → length (xs ++ rest) ≤ fuel → used + table_size hs ≤ limit
+    → (more : ℕ) × (length rest ≤ more)
+      × (fields fuel limit (xs ++ rest) acc used ≡ fields more limit rest (acc ++ hs) (used + table_size hs))
+
+abbrev pub Text : ℕ → Bytes → Bytes → Type 0
+Text bits bytes text = (rest : Bytes) → string bits (bytes ++ rest) ≡ Some (text, rest)
+
+abbrev pub Name : Bytes → Bytes → Type 0
+Name bytes text = Text 3 bytes text × ((rest : Bytes) → (32 ≤ tag (bytes ++ rest)) × (tag (bytes ++ rest) < 64))
+    × (0 < length bytes)

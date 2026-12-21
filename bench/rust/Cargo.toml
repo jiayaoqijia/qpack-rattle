@@ -1,0 +1,13 @@
+[package]
+name = "qpack-rust"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+
+[dependencies]
+h3 = { version = "=0.0.9", features = ["i-implement-a-third-party-backend-and-opt-into-breaking-changes"] }
+
+[profile.release]
+lto = true
+codegen-units = 1

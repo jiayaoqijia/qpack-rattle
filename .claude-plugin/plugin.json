@@ -1,0 +1,12 @@
+{
+  "name": "qpack-rattle",
+  "version": "0.1.0",
+  "description": "Use stateless QPACK field sections in Rattle and check callers against RFC 9204.",
+  "author": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/jiayaoqijia/qpack-rattle",
+  "repository": "https://github.com/jiayaoqijia/qpack-rattle"
+}

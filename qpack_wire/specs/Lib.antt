@@ -1,0 +1,22 @@
+-- Copyright 2026 The hpack-rattle Authors
+-- Copyright 2026 The qpack-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- RFC 9204 section 4.1.1. Nine base-128 digits cover every 62-bit integer.
+pub mod Tables
+from Rattle.hpack.specs.Rfc7541 use continued
+from RattleGenerated.Prelude use List, [], None, Option, Some, cond, ltb, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌^◌, ◌∷◌
+from native.List use get_elem?
+from Rattle.qpack_wire.specs.Tables use static_table
+
+abbrev pub entry : ℕ → Option (List ℕ × List ℕ)
+entry i = get_elem? static_table i
+
+-- An integer whose prefix is the low `bits` bits of the first octet, and the octets after it
+unfoldable pub integer : (bits : ℕ) → List ℕ → Option (ℕ × List ℕ)
+integer _ [] = None
+integer bits (first ∷ rest) =
+    let full = 2 ^ bits - 1 in
+    let prefix = first % 2 ^ bits in
+    cond (ltb prefix full) (Some (prefix, rest))
+      (elim (continued 9 rest) [ None ↦ None | Some it ↦ Some (full + it.0, it.1) ])

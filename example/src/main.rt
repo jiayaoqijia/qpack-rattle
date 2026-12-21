@@ -1,0 +1,27 @@
+// Copyright 2026 The qpack-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+
+use qpack::{Decoded, decode_stateless, encode_stateless};
+ghost { from Rattle.qpack.specs use table_size, plain };
+
+/// The two contracts compose for any list that fits.
+#[total]
+pub fn round_trip(headers: &[(&[u8], &[u8])], limit: u64) -> Option<Decoded>
+    requires { table_size (plain headers.now) ≤ limit }
+    ensures {
+        (it : _) × (result ≡ Some it) × (it.fields ≡ plain headers.now)
+        × (it.mem_size ≡ table_size (plain headers.now))
+    }
+{
+    let wire = encode_stateless(headers);
+    decode_stateless(wire.as_slice(), limit)
+}
+
+#[unconfined]
+fn main() {
+    let headers: [(&[u8], &[u8]); 3] = [(b":method", b"GET"), (b":path", b"/"), (b"x-note", b"hello")];
+    let decoded = round_trip(&headers, 1024).unwrap();
+    println!("{} fields, {} bytes", decoded.fields.len(), decoded.mem_size);
+}

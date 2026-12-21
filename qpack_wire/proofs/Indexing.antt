@@ -1,0 +1,42 @@
+-- Copyright 2026 The qpack-rattle Authors
+-- Copyright 2026 The hpack-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The static table in the code is that of the definition, with zero-based indices.
+from RattleGenerated.Prelude use ThisTarget
+mod Indexing {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, leb, length, ltb, min, refl, take, true, ℕ, ⊤,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌, ◌||◌
+from native.List use elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+use native.Bits
+use native.Bool
+use native.List
+use native.Nat
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_bound, at_front, has_some
+from Rattle.qpack_wire.crate.contracts {𝓁} use tables-STATIC_TABLE-value
+from Rattle.hpack.specs use plain
+from Rattle.qpack_wire.specs.Tables use static_table
+from RattleOwnership.References use RefValue
+
+pub same_table : plain tables-STATIC_TABLE-value ≡ static_table
+unfolding static_table
+same_table = refl
+
+pub static_length : length static_table ≡ 99
+unfolding static_table
+static_length = refl
+
+pub code_length_is : length tables-STATIC_TABLE-value ≡ 99
+code_length_is = refl
+
+pub plain_at : (list : List (RefValue (List ℕ) × RefValue (List ℕ))) (i : ℕ) (x : RefValue (List ℕ) × RefValue (List ℕ))
+    → get_elem? list i ≡ Some x → get_elem? (plain list) i ≡ Some (x.0.now, x.1.now)
+plain_at [] i x is = absurd (grind only is)
+plain_at (y ∷ rest) zero x is =
+    let same : y ≡ x = grind only is in ap (λ z. Some (z.0.now, z.1.now)) same
+plain_at (y ∷ rest) (suc i) x is = plain_at rest i x (grind only is)

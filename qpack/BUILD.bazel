@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "qpack",
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std", "//hpack", "//qpack_wire"],
+)

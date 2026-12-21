@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">QPACK field lines and a check mark</title>
+  <rect width="128" height="128" rx="28" fill="#16213a"/>
+  <g stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#4f6fa8" d="M31 25H20V99H31M97 25H108V72"/>
+    <g stroke="#7fa7ff">
+      <path d="M38 39H90M38 59H90M38 79H70"/>
+      <path d="M51 33V45M64 53V65M45 73V85"/>
+    </g>
+    <path stroke="#5fe3a1" d="m82 99 8 8 20-24"/>
+  </g>
+</svg>

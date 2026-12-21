@@ -1,0 +1,132 @@
+-- Copyright 2026 The qpack-rattle Authors
+-- Copyright 2026 The hpack-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What is written the way of the RFC is read back.
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, leb, length, ltb, min, refl, take, true, ℕ, ⊤,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌, ◌||◌
+from native.List use elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+use native.Bits
+use native.Bool
+use native.List
+use native.Nat
+from Rattle.qpack.specs use
+    Header, Bytes, integer_code, integer, Name, Text, Writes, tag, line, string, huffman, entry, reference
+from Rattle.hpack.specs.Lemmas.Writing use digits_read, code_first
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+in_place : (bits k value : ℕ) → value < 2 ^ bits → (k * 2 ^ bits + value) % 2 ^ bits ≡ value
+in_place bits k value small = native.Nat.mul-add-mod_self_right k (2 ^ bits) value ∙ native.Nat.mod-eq_of_lt small
+
+full_plus : (full value : ℕ) → full ≤ value → full + (value - full) ≡ value
+full_plus full value le = omega
+
+-- An integer is read back if it is less than 128 ^ 9 above what the prefix holds.
+pub integer_read : (bits k value : ℕ) (rest : List ℕ) → value < 2 ^ bits - 1 + 128 ^ 9
+    → integer bits (integer_code bits (k * 2 ^ bits) value ++ rest) ≡ Some (value, rest)
+unfolding integer
+integer_read bits k value rest small =
+    let full = 2 ^ bits - 1 in
+    let unit : 0 < 2 ^ bits = native.Bits.two-pow-pos bits in
+    let cases : (value < full) ⊎ (full ≤ value) = omega in
+    elim cases [
+      inl short ↦
+        let test : ltb value full ≡ true = (native.Bool.ltb-eq-true_iff value full).1 short in
+        rw (test, in_place bits k value (omega short), test) refl
+    | inr long ↦
+        let test : ltb value full ≡ false = (native.Bool.ltb-eq-false_iff value full).1 long in
+        let same : ltb full full ≡ false = (native.Bool.ltb-eq-false_iff full full).1 omega in
+        rw (test, in_place bits k full (omega unit), same, digits_read 8 9 (value - full) rest omega (omega (small, long)),
+            full_plus full value long) refl
+    ]
+
+first_tag : (bytes : Bytes) (b : ℕ) → get_elem? bytes 0 ≡ Some b → tag bytes ≡ b
+first_tag [] b wrong = absurd (grind only wrong)
+first_tag (x ∷ rest) b is = grind only is
+
+pub literal : (name value nc vc : Bytes) → Name nc name → Text 7 vc value → Writes (nc ++ vc) (name, value)
+literal name value nc vc n v =
+    (grind only (n.2, lengths), λ rest.
+      let range = n.1 (vc ++ rest) in
+      ap line (append_assoc nc vc rest) ∙ grind only (range, n.0 (vc ++ rest), v rest))
+
+pub indexed : (i : ℕ) (h : Header) → i < 99 → entry i ≡ Some h → Writes (integer_code 6 192 i) h
+indexed i h bound what =
+    ((code_first 6 192 i []).4, λ rest.
+        let first = code_first 6 192 i rest in
+        let high = first_tag (integer_code 6 192 i ++ rest) first.0 first.1 in
+        let read = integer_read 6 3 i rest (omega bound) in
+        grind only (high, first.2, read, what))
+
+pub named : (i : ℕ) (h : Header) (value vc : Bytes)
+    → i < 99 → entry i ≡ Some h → Text 7 vc value → Writes (integer_code 4 80 i ++ vc) (h.0, value)
+named i h value vc bound what v =
+    (grind only ((code_first 4 80 i []).4, lengths), λ rest.
+        let first = code_first 4 80 i (vc ++ rest) in
+        let high = first_tag (integer_code 4 80 i ++ (vc ++ rest)) first.0 first.1 in
+        let read = integer_read 4 5 i (vc ++ rest) (omega bound) in
+        ap line (append_assoc (integer_code 4 80 i) vc rest)
+          ∙ grind only (high, first.2, first.3, read, what, v rest))
+
+pub raw_name : (raw : Bytes) → length raw < 2 ^ 63
+    → Name (integer_code 3 32 (length raw) ++ raw) raw
+raw_name raw small =
+    let code_ = integer_code 3 32 (length raw) in
+    let reads : Text 3 (code_ ++ raw) raw = λ rest.
+      let first = code_first 3 32 (length raw) (raw ++ rest) in
+      let high = first_tag (code_ ++ (raw ++ rest)) first.0 first.1 in
+      let read = integer_read 3 4 (length raw) (raw ++ rest) (omega small) in
+      let fits : length raw ≤ length (raw ++ rest) = grind only (lengths) in
+      ap (string 3) (append_assoc code_ raw rest)
+        ∙ grind only (high, first.2, first.3, read, fits, native.List.take_left raw rest, native.List.drop_left raw rest) in
+    (reads, λ rest.
+      let first = code_first 3 32 (length raw) (raw ++ rest) in
+      let high = first_tag (code_ ++ (raw ++ rest)) first.0 first.1 in
+      grind only (append_assoc code_ raw rest, high, first.2, first.3),
+      grind only ((code_first 3 32 (length raw) []).4, lengths))
+
+pub coded_name : (raw text : Bytes) → length raw < 2 ^ 63 → huffman raw ≡ Some text
+    → Name (integer_code 3 40 (length raw) ++ raw) text
+coded_name raw text small is =
+    let code_ = integer_code 3 40 (length raw) in
+    let reads : Text 3 (code_ ++ raw) text = λ rest.
+      let first = code_first 3 40 (length raw) (raw ++ rest) in
+      let high = first_tag (code_ ++ (raw ++ rest)) first.0 first.1 in
+      let read = integer_read 3 5 (length raw) (raw ++ rest) (omega small) in
+      let fits : length raw ≤ length (raw ++ rest) = grind only (lengths) in
+      ap (string 3) (append_assoc code_ raw rest)
+        ∙ grind only (high, first.2, first.3, read, fits, native.List.take_left raw rest, native.List.drop_left raw rest, is) in
+    (reads, λ rest.
+      let first = code_first 3 40 (length raw) (raw ++ rest) in
+      let high = first_tag (code_ ++ (raw ++ rest)) first.0 first.1 in
+      grind only (append_assoc code_ raw rest, high, first.2, first.3),
+      grind only ((code_first 3 40 (length raw) []).4, lengths))
+
+pub raw_value : (raw : Bytes) → length raw < 2 ^ 63
+    → Text 7 (integer_code 7 0 (length raw) ++ raw) raw
+raw_value raw small =
+    let code_ = integer_code 7 0 (length raw) in
+    let reads : Text 7 (code_ ++ raw) raw = λ rest.
+      let first = code_first 7 0 (length raw) (raw ++ rest) in
+      let high = first_tag (code_ ++ (raw ++ rest)) first.0 first.1 in
+      let read = integer_read 7 0 (length raw) (raw ++ rest) (omega small) in
+      let fits : length raw ≤ length (raw ++ rest) = grind only (lengths) in
+      ap (string 7) (append_assoc code_ raw rest)
+        ∙ grind only (high, first.2, first.3, read, fits, native.List.take_left raw rest, native.List.drop_left raw rest) in
+    reads
+
+pub coded_value : (raw text : Bytes) → length raw < 2 ^ 63 → huffman raw ≡ Some text
+    → Text 7 (integer_code 7 128 (length raw) ++ raw) text
+coded_value raw text small is =
+    let code_ = integer_code 7 128 (length raw) in
+    let reads : Text 7 (code_ ++ raw) text = λ rest.
+      let first = code_first 7 128 (length raw) (raw ++ rest) in
+      let high = first_tag (code_ ++ (raw ++ rest)) first.0 first.1 in
+      let read = integer_read 7 1 (length raw) (raw ++ rest) (omega small) in
+      let fits : length raw ≤ length (raw ++ rest) = grind only (lengths) in
+      ap (string 7) (append_assoc code_ raw rest)
+        ∙ grind only (high, first.2, first.3, read, fits, native.List.take_left raw rest, native.List.drop_left raw rest, is) in
+    reads

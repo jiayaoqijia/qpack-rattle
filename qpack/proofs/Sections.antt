@@ -1,0 +1,74 @@
+-- Copyright 2026 The qpack-rattle Authors
+-- Copyright 2026 The hpack-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What is written the way of the RFC is read back.
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, leb, length, ltb, min, refl, take, true, ℕ, ⊤,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌, ◌||◌
+from native.List use elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+use native.Bits
+use native.Bool
+use native.List
+use native.Nat
+from Rattle.qpack.specs use Header, Bytes, entry_size, fields, line, table_size, Sent, Writes, integer, prefix, decode
+
+pub empty : (fuel limit : ℕ) (xs : Bytes) (acc : List Header) (used : ℕ)
+    → length xs ≡ 0 → fields fuel limit xs acc used ≡ Some (acc, used)
+unfolding fields
+empty fuel limit [] acc used _ = refl
+empty fuel limit (b ∷ rest) acc used wrong = absurd (omega wrong)
+
+pub step : (fuel limit : ℕ) (xs : Bytes) (acc : List Header) (used : ℕ)
+    → 0 < length xs → length xs ≤ fuel → fields fuel limit xs acc used ≡ elim (line xs) [
+        None ↦ None
+      | Some it ↦ cond (leb (used + entry_size it.0) limit)
+         (fields (fuel - 1) limit it.1 (acc ++ [ it.0 ]) (used + entry_size it.0)) None
+      ]
+unfolding fields
+step fuel limit [] acc used wrong _ = absurd (omega wrong)
+step zero limit (b ∷ rest) acc used _ wrong = absurd (omega wrong)
+step (suc fuel) limit (b ∷ rest) acc used _ _ = let same : suc fuel - 1 ≡ fuel = omega in rw same refl
+
+size_append : (hs : List Header) (h : Header)
+    → table_size (hs ++ [ h ]) ≡ table_size hs + entry_size h
+unfolding table_size
+size_append [] h = omega
+size_append (x ∷ xs) h = omega (size_append xs h)
+
+pub start : Sent [] []
+unfolding table_size
+start fuel limit rest acc used enough fits =
+    (fuel, enough, rw (append-nil acc, show_add used) refl)
+  where
+    show_add : (n : ℕ) → n + 0 ≡ n
+    show_add n = omega
+
+pub more : (xs ys : Bytes) (hs : List Header) (h : Header)
+    → Sent xs hs → Writes ys h → Sent (xs ++ ys) (hs ++ [ h ])
+more xs ys hs h sent writes fuel limit rest acc used enough fits =
+    let size = size_append hs h in
+    let first = sent fuel limit (ys ++ rest) acc used
+        (rw (sym (append_assoc xs ys rest)) enough) (omega (fits, size)) in
+    let n = first.0 in
+    let pos : 0 < length (ys ++ rest) = grind only (lengths, writes.0) in
+    let remains : length rest ≤ n - 1 = grind only (lengths, writes.0, first.1) in
+    let next = step n limit (ys ++ rest) (acc ++ hs) (used + table_size hs) pos first.1 in
+    let total : used + table_size hs + entry_size h ≡ used + table_size (hs ++ [ h ]) = omega size in
+    let go : leb (used + table_size hs + entry_size h) limit ≡ true = grind only (total, fits) in
+    (n - 1, remains,
+      rw (append_assoc xs ys rest, first.2, next, writes.1 rest)
+        (grind only (go, total, append_assoc acc hs [ h ])))
+
+pub finish : (xs : Bytes) (hs : List Header) (limit : ℕ) → Sent xs hs → table_size hs ≤ limit
+    → decode limit ([ 0, 0 ] ++ xs) ≡ Some (hs, table_size hs)
+unfolding integer
+finish xs hs limit sent fits =
+    let last = sent (length xs) limit [] [] 0 (rw (append-nil xs) omega) (omega fits) in
+    let whole : fields (length xs) limit xs [] 0 ≡ Some (hs, table_size hs) =
+      grind only (append-nil xs, last.2, empty last.0 limit [] hs (0 + table_size hs) refl) in
+    let begins : prefix ([ 0, 0 ] ++ xs) ≡ Some xs = grind only (lengths) in
+    grind only (begins, whole)

@@ -1,0 +1,36 @@
+-- Copyright 2026 The qpack-rattle Authors
+-- Copyright 2026 The hpack-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What each loop keeps, and why it ends.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.qpack.crate.given {𝓁} as asked_for
+from Rattle.qpack.specs use decode, fields, entry, Header, Bytes, plain, Sent
+from RattleGenerated.Prelude use length, List, [], ◌∷◌, ◌++◌, ◌-◌, ℕ, true, Some, Bool, ◌<◌, ◌≡◌, ◌≤◌
+
+abbrev pub decode_stateless : asked_for.decode_stateless-given
+decode_stateless = record {
+  lines = λ now.
+    (now.used ≤ now.max_size)
+    × ((fuel : ℕ) × (length now.rest.now ≤ fuel)
+    × (decode now.max_size now.buf.now ≡ fields fuel now.max_size now.rest.now now.fields now.used));
+  lines-measure = λ now. length now.rest;
+}
+
+abbrev pub find : asked_for.find-given
+find = record {
+  entries = λ now.
+    (index : ℕ) (same : Bool) → now.hit ≡ Some (index, same) →
+        (header : Header) × (entry index ≡ Some header)
+        × (header.0 ≡ now.name.now) × (same ≡ true → header.1 ≡ now.value.now) × (index < 99);
+  entries-measure = λ now. 99 - now.i;
+}
+
+abbrev pub encode_stateless : asked_for.encode_stateless-given
+encode_stateless = record {
+  headers = λ now.
+    (xs : Bytes) × (hs : List Header) × (now.out ≡ [ 0, 0 ] ++ xs)
+    × (plain now.headers.now ≡ hs ++ plain now.headers-iterator) × Sent xs hs;
+}

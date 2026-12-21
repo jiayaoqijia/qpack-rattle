@@ -1,0 +1,21 @@
+-- Copyright 2026 The qpack-rattle Authors
+-- Copyright 2026 The hpack-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What each loop keeps, and why it ends.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.qpack_wire.crate.given {𝓁} as asked_for
+use Rattle.qpack_wire.types
+from Rattle.hpack.specs.Rfc7541 use continued
+from Rattle.hpack.specs.Internal use with_low
+from RattleGenerated.Prelude use drop, length, ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+
+abbrev pub integer-decode_integer : asked_for.integer-decode_integer-given
+integer-decode_integer = record {
+  octets = λ now.
+    (1 ≤ now.i) × (now.i ≤ 9) × (now.i ≤ length now.buf.now) × (now.scale ≡ 128 ^ (now.i - 1)) × (now.value < now.scale)
+    × (continued 9 (drop 1 now.buf.now) ≡ with_low now.value now.scale (continued (10 - now.i) (drop now.i now.buf.now)));
+  octets-measure = λ now. length now.buf - now.i;
+}
